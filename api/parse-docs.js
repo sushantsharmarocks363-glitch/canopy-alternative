@@ -18,7 +18,9 @@ export default async function handler(req, res) {
   let done = 0, failed = 0, review = 0;
   try {
     // Newest first, and the NAV tracker ahead of everything else.
-    const r0 = await sb(`documents?status=eq.received&order=doc_type.desc,received_at.desc&limit=${MAX}`, { method: 'GET' });
+    const only = new URL(req.url, `https://${req.headers.host}`).searchParams.get('name');
+    const filter = only ? `&name=ilike.*${encodeURIComponent(only)}*` : '';
+    const r0 = await sb(`documents?status=eq.received${filter}&order=doc_type.desc,received_at.desc&limit=${MAX}`, { method: 'GET' });
     const todo = r0.ok ? await r0.json() : [];
     if (!r0.ok) throw new Error('documents query: ' + (await r0.text()).slice(0, 200));
     if (!todo.length) { await log('parse', 'ok', 'nothing waiting'); return res.json({ processed: 0, review: 0, failed: 0 }); }
