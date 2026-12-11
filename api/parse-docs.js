@@ -3,7 +3,8 @@ import { driveToken } from './_google.js';
 import { pdfText, navRows, readStatement } from './_parse.js';
 import { rate, guessCurrency } from './_fx.js';
 
-const MAX = 25; // per run, so a cold start never times out
+const MAX = 60; // per run, so a cold start never times out
+const LANES = 4; // files read at the same time
 
 async function download(tk, id) {
   const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tk}` } });
@@ -16,13 +17,17 @@ export default async function handler(req, res) {
   const started = Date.now();
   let done = 0, failed = 0, review = 0;
   try {
-    const r0 = await sb(`documents?status=eq.received&order=received_at.desc&limit=${MAX}`, { method: 'GET' });
+    // Newest first, and the NAV tracker ahead of everything else.
+    const r0 = await sb(`documents?status=eq.received&order=doc_type.desc,received_at.desc&limit=${MAX}`, { method: 'GET' });
     const todo = r0.ok ? await r0.json() : [];
     if (!r0.ok) throw new Error('documents query: ' + (await r0.text()).slice(0, 200));
     if (!todo.length) { await log('parse', 'ok', 'nothing waiting'); return res.json({ processed: 0, review: 0, failed: 0 }); }
     const tk = await driveToken(req, process.env.DRIVE_FOLDER_ID || '1KKoqAJT_wBvSAv8qXlFpKMglSqmagzQ9');
-    for (const d of todo) {
-      if (Date.now() - started > 45000) break;
+    const queue = [...todo];
+    const worker = async () => {
+     for (;;) {
+      const d = queue.shift();
+      if (!d || Date.now() - started > 42000) return;
       try {
         const buf = await download(tk, d.drive_file_id);
         const name = (d.name || '').toLowerCase();
@@ -61,7 +66,9 @@ export default async function handler(req, res) {
             }
             extracted = { ...extracted, pages };
           }
-        } else { status = 'review'; error = 'Not a PDF or spreadsheet'; }
+        } else if (/\.zip$/.test(name)) { status = 'review'; error = 'Zipped bundle, needs unpacking before it can be read'; }
+        else if (/\.csv$/.test(name)) { status = 'review'; error = 'CSV export, column layout not mapped yet'; }
+        else { status = 'review'; error = 'Not a statement format the reader handles (' + (name.split('.').pop() || '?') + ')'; }
 
         await sb(`documents?drive_file_id=eq.${d.drive_file_id}`, { method: 'PATCH', body: JSON.stringify({ status, error, extracted, processed_at: new Date().toISOString() }) });
         status === 'review' ? review++ : done++;
@@ -69,7 +76,9 @@ export default async function handler(req, res) {
         failed++;
         await sb(`documents?drive_file_id=eq.${d.drive_file_id}`, { method: 'PATCH', body: JSON.stringify({ status: 'failed', error: String(e.message).slice(0, 300) }) });
       }
-    }
+     }
+    };
+    await Promise.all(Array.from({ length: LANES }, worker));
     await log('parse', failed ? 'error' : 'ok', `${done} read, ${review} need review, ${failed} failed`);
     res.json({ processed: done, review, failed });
   } catch (e) { await log('parse', 'error', e.message); res.status(500).json({ error: e.message }); }

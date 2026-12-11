@@ -40,7 +40,10 @@ async function walkAll(tk, root) {
 
 const classify = (name, folder) => {
   const s = `${folder}/${name}`.toLowerCase();
-  const fund = /maf|multi|growth/.test(s) ? 'growth' : /_if|\bif\b|income/.test(s) ? 'income' : null;
+  // Some folders hold both funds ("05_IF and MAF_..."), so the file name decides there.
+  const both = /if and maf|maf and if/.test(s);
+  const pick = str => /maf|multi|growth/.test(str) ? 'growth' : /\bif\b|_if|income/.test(str) ? 'income' : null;
+  const fund = both ? pick(name.toLowerCase()) : pick(s);
   let cp = null, type = 'Statement';
   if (/gaif|goldleaf/.test(s)) cp = 'Goldleaf';
   else if (/barwon|bfmf/.test(s)) { cp = 'Barwon'; type = /distribution/.test(s) ? 'Distribution statement' : 'Holdings report'; }
