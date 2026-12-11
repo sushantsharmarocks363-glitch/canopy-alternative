@@ -1,15 +1,19 @@
-import { createSign } from 'node:crypto';
 import { upsert, log, cronOk } from './_lib.js';
-const b64 = b => Buffer.from(b).toString('base64url');
-async function token(sa) {
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
-  const body = b64(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3000 }));
-  const sig = createSign('RSA-SHA256').update(`${head}.${body}`).sign(sa.private_key, 'base64url');
-  const r = await (await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=${head}.${body}.${sig}` })).json();
-  if (!r.access_token) throw new Error('Google auth failed');
-  return r.access_token;
+const PN = process.env.GCP_PROJECT_NUMBER || '463144622572';
+const SA = process.env.GCP_SA_EMAIL || 'canopy-drive-reader@canopy-alternative.iam.gserviceaccount.com';
+const PROV = `//iam.googleapis.com/projects/${PN}/locations/global/workloadIdentityPools/vercel-pool/providers/vercel`;
+// Keyless: Vercel OIDC token -> Google STS -> impersonate service account (no secret stored anywhere)
+async function token(req) {
+  const oidc = req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
+  if (!oidc) throw new Error('No Vercel OIDC token (enable OIDC in project settings)');
+  const sts = await (await fetch('https://sts.googleapis.com/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ grantType: 'urn:ietf:params:oauth:grant-type:token-exchange', audience: PROV, scope: 'https://www.googleapis.com/auth/cloud-platform',
+      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token', subjectToken: oidc, subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt' }) })).json();
+  if (!sts.access_token) throw new Error('Google STS failed: ' + JSON.stringify(sts).slice(0, 200));
+  const r = await (await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${SA}:generateAccessToken`, { method: 'POST',
+    headers: { Authorization: `Bearer ${sts.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: ['https://www.googleapis.com/auth/drive.readonly'] }) })).json();
+  if (!r.accessToken) throw new Error('Impersonation failed: ' + JSON.stringify(r).slice(0, 200));
+  return r.accessToken;
 }
 async function walk(tk, folder, path, out) {
   let page = '';
@@ -41,11 +45,11 @@ const classify = (name, folder) => {
 };
 export default async function handler(req, res) {
   if (!cronOk(req)) return res.status(401).end();
-  if (!process.env.GOOGLE_SA_JSON || !process.env.DRIVE_FOLDER_ID) return res.json({ status: 'not configured' });
+  const FOLDER = process.env.DRIVE_FOLDER_ID || '1KKoqAJT_wBvSAv8qXlFpKMglSqmagzQ9';
   try {
-    const tk = await token(JSON.parse(process.env.GOOGLE_SA_JSON));
+    const tk = await token(req);
     const files = [];
-    await walk(tk, process.env.DRIVE_FOLDER_ID, '', files);
+    await walk(tk, FOLDER, '', files);
     const rows = files.map(f => ({ drive_file_id: f.id, name: f.name, folder: f.folder, received_at: f.createdTime, ...classify(f.name, f.folder) }));
     await upsert('documents', rows, 'drive_file_id');
     await log('drive', 'ok', `${rows.length} files scanned`);
