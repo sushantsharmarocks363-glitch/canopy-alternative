@@ -59,7 +59,36 @@ const FIELDS = {
   income: ['distribution', 'income', 'interest earned'],
 };
 
+// Castlegate "Statement of Activity", used by Goldleaf. The columns come out of
+// the PDF jumbled, so this keys off the labels and then proves units x price
+// against the stated closing value before it accepts anything.
+export function castlegate(text) {
+  const t = text.replace(/\r/g, '');
+  const vd = t.match(/Valuation Date\s*:?\s*(\d{2})-(\d{2})-(\d{4})/i);
+  if (!vd) return null;
+  const as_of = `${vd[3]}-${vd[2]}-${vd[1]}`;
+  const cc = t.match(/Currency\s*:?\s*([A-Z]{3})/) || t.match(/:Currency\s*([A-Z]{3})/);
+  const nums = [...t.matchAll(/([\d,]+\.\d{2,3})/g)].map(m => num(m[1])).filter(v => v !== null);
+  // units carry three decimals, the price two; the pair appears together
+  const pair = t.match(/([\d,]+\.\d{3})\s+([\d,]+\.\d{2})\s*\n\s*[\d,]+\.\d{2}\s*\n\s*([\d,]+\.\d{2})/);
+  let quantity = null, price = null, market_value = null;
+  if (pair) { quantity = num(pair[1]); price = num(pair[2]); market_value = num(pair[3]); }
+  if (quantity == null) {
+    const cp = t.match(/Closing Price\s*\n\s*(?:[\d,]+\.\d{2}\s*\n\s*)?([\d,]+\.\d{2})/i);
+    const sh = t.match(/Closing Balance of Shares|Closing Market Value of Account/i) ? (t.match(/([\d,]+\.\d{3})\s+[\d,]+\.\d{2}\s*$/m) || [])[1] : null;
+    price = cp ? num(cp[1]) : null; quantity = sh ? num(sh) : null;
+    if (price && quantity) market_value = +(price * quantity).toFixed(2);
+  }
+  if (!(quantity && price && market_value)) return null;
+  const implied = quantity * price;
+  if (Math.abs(implied - market_value) / market_value > 0.005) return null; // refuse rather than guess
+  if (!nums.includes(market_value)) return null;
+  return { as_of, currency: cc ? cc[1] : 'USD', quantity, price, market_value, rule: 'castlegate' };
+}
+
 export function readStatement(text, counterparty) {
+  const exact = castlegate(text);
+  if (exact) return exact;
   const out = { as_of: findDate(text) };
   for (const [k, labels] of Object.entries(FIELDS)) {
     const v = labelled(text, labels);
@@ -72,6 +101,10 @@ export function readStatement(text, counterparty) {
     if (implied && Math.abs(implied - out.market_value) / Math.max(implied, out.market_value) > 0.02) out.check = 'price x units does not match the stated value';
   }
   if (counterparty === 'Barwon' && out.market_value == null) out.market_value = labelled(text, ['total']);
+  // Nothing here was matched by a rule written for this format, so it is a
+  // candidate for a human to confirm, never a figure to post to the book.
+  out.rule = null;
+  if (out.market_value != null && Math.abs(out.market_value) < 1000) out.market_value = null;
   return out;
 }
 

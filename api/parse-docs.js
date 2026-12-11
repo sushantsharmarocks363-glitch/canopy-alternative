@@ -54,8 +54,9 @@ export default async function handler(req, res) {
             }
             extracted = { ...extracted, currency: ccy, fx_to_usd: fx, native_value: extracted.market_value };
             const v = extracted.market_value == null ? null : +(extracted.market_value * fx).toFixed(2);
-            if (v == null) { status = 'review'; error = 'No value found on the statement'; }
-            else {
+            if (!extracted.rule) { status = 'review'; error = v == null ? 'Layout not recognised, nothing read' : 'Layout not recognised, found a possible value but will not post it'; }
+            if (v == null && !error) { status = 'review'; error = 'No value found on the statement'; }
+            else if (extracted.rule) {
               const as_of = extracted.as_of || d.period || new Date().toISOString().slice(0, 10);
               if (d.fund_id) await upsert('positions', [{
                 fund_id: d.fund_id, as_of, symbol: (d.counterparty || 'DOC').toUpperCase(),
