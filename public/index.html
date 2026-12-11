@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canopy Alternative</title>
+<meta name="claude:search" content="Fund portfolio terminal skeleton modelled on a Canopy portfolio dashboard. Shows NAV history, asset class donut, top holdings, a holdings table and a monthly fund statement tracker with sign-in. Data comes from IBKR and a shared Drive. Also called a portfolio reporting portal or fund admin dashboard.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Plan: deep ink sidebar, pale paper canvas, one green accent (matches Canopy's brand family). Layout: fixed sidebar + scrolling workspace with tabbed views. */
+:root{--ink:#10192b;--ink2:#1b2740;--paper:#f3f5f8;--card:#fff;--line:#dde2ea;--text:#17202f;--mute:#667085;--accent:#2f9e57;--accent-soft:#e6f4ec;--warn:#b7791f;--warn-soft:#fdf3dc;--bad:#c0392b;--bad-soft:#fbe7e4;--info:#2b5fb4;--info-soft:#e5edfa;--font:'IBM Plex Sans',system-ui,sans-serif;--mono:'IBM Plex Mono',ui-monospace,monospace;color-scheme:light}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--paper);color:var(--text);font:14px/1.45 var(--font);display:flex}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+</style>
+<style>
+aside{width:232px;flex:none;background:var(--ink);color:#c9d3e6;display:flex;flex-direction:column;padding:18px 12px;gap:4px;height:100%;overflow:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 10px 18px;color:#fff;font-weight:600;font-size:16px}
+.brand small{display:block;font-weight:400;font-size:11px;color:#8ea0c0;letter-spacing:.04em}
+.mark{width:30px;height:30px;border-radius:8px;background:var(--accent);display:grid;place-items:center}
+aside h6{margin:16px 10px 4px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#6f83a8;font-weight:500}
+aside button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;font-size:13.5px}
+aside button:hover{background:var(--ink2)}aside button[aria-current=true]{background:var(--ink2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
+aside button:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+aside svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7}
+.user{margin-top:auto;padding:12px 10px;border-top:1px solid #26344f;font-size:12px;color:#8ea0c0}.user b{display:block;color:#fff;font-weight:500}
+main{flex:1;min-width:0;height:100%;overflow:auto;padding:22px 28px 48px}
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
+h1{font-size:22px;margin:0;font-weight:600}.sub{color:var(--mute);font-size:12.5px;margin-top:2px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:99px;padding:2px 10px;font-size:11.5px;font-weight:500;white-space:nowrap}
+.p-ok{background:var(--accent-soft);color:#1f7a41}.p-warn{background:var(--warn-soft);color:var(--warn)}.p-bad{background:var(--bad-soft);color:var(--bad)}.p-info{background:var(--info-soft);color:var(--info)}.p-mute{background:#eceff4;color:var(--mute)}
+.pill i{width:6px;height:6px;border-radius:50%;background:currentColor}
+.view{display:none}.view.on{display:block}
+.grid{display:grid;gap:16px}.tiles{grid-template-columns:repeat(auto-fit,minmax(170px,1fr));margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;min-width:0}
+.card h3{margin:0 0 12px;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tile .l{font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}.tile .v{font-size:26px;font-weight:500;margin-top:6px}
+.tile .n{font-size:11px;color:var(--mute);margin-top:4px}
+.two{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}@media(max-width:1000px){.two{grid-template-columns:1fr}aside{width:64px}aside span,.brand div,h6,.user{display:none}}
+.empty{border:1.5px dashed var(--line);border-radius:10px;min-height:190px;display:grid;place-items:center;text-align:center;color:var(--mute);padding:18px;font-size:12.5px;background:repeating-linear-gradient(0deg,transparent 0 37px,#eef1f6 37px 38px)}
+.empty b{display:block;color:var(--text);margin-bottom:4px;font-weight:500}
+.seg{display:inline-flex;background:#eceff4;border-radius:8px;padding:2px}.seg button{all:unset;cursor:pointer;padding:3px 11px;border-radius:6px;font-size:12px;color:var(--mute)}.seg button[aria-pressed=true]{background:#fff;color:var(--text);box-shadow:0 1px 2px #0002}
+.donut{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.legend{flex:1;min-width:170px;display:grid;gap:9px}
+.legend div{display:flex;align-items:center;gap:8px;font-size:13px}.legend i{width:10px;height:10px;border-radius:3px}.legend .num{margin-left:auto}
+.bar{margin-bottom:16px}.bar .r{display:flex;justify-content:space-between;gap:10px;font-size:13px}.bar .t{height:8px;background:#eceff4;border-radius:4px;margin-top:6px;overflow:hidden}.bar .t span{display:block;height:100%;background:var(--ink2);border-radius:4px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}.tabs button{all:unset;cursor:pointer;padding:8px 14px;font-size:13px;color:var(--mute);border-bottom:2px solid transparent}.tabs button[aria-selected=true]{color:var(--text);border-color:var(--accent);font-weight:500}
+table{width:100%;border-collapse:collapse;font-size:13px}th{text-align:left;font-weight:500;font-size:11.5px;color:var(--mute);text-transform:uppercase;letter-spacing:.05em;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}td{padding:10px;border-bottom:1px solid #edf0f5;vertical-align:middle}
+.scroll{overflow-x:auto}
+.mx td,.mx th{text-align:center}.mx td:first-child,.mx th:first-child{text-align:left}
+.stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.stage{border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12.5px}.stage b{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;font-weight:500;margin-bottom:6px}
+@media(max-width:700px){.stages{grid-template-columns:1fr 1fr}main{padding:16px}}
+.lab{font-size:11px;color:var(--mute);margin-top:10px}
+.gap{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid #edf0f5;align-items:flex-start}.gap:last-child{border:0}.gap div{flex:1}.gap b{font-weight:500}.gap p{margin:2px 0 0;color:var(--mute);font-size:12.5px}
+</style>
+</head>
+<body>
+<style>
+#login{position:fixed;inset:0;background:var(--ink);display:none;place-items:center;z-index:9}
+#login form{background:#fff;border-radius:14px;padding:28px;width:min(360px,92vw);display:grid;gap:12px}
+#login h2{margin:0;font-size:18px}#login input{padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit}
+#login button,.btn{all:unset;cursor:pointer;background:var(--accent);color:#fff;padding:10px 14px;border-radius:8px;text-align:center;font-weight:500}
+.btn.sec{background:#eceff4;color:var(--text);padding:6px 12px;font-size:12.5px}
+#err{color:var(--bad);font-size:12.5px;min-height:16px}
+.sel{padding:6px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fff}
+.chart{width:100%;height:220px}.ax{font:10px var(--mono);fill:var(--mute)}
+th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
+.stamp{font-size:11.5px;color:var(--mute)}
+</style>
+<div id="login"><form id="lf"><h2>Canopy Alternative</h2><div class="sub">Sign in to view the fund terminal</div>
+<input id="em" type="email" placeholder="Email" autocomplete="username" required><input id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
+<div id="err"></div><button type="submit">Sign in</button></form></div>
+<aside aria-label="Main navigation">
+  <div class="brand"><div class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M3 17c4-9 9-9 18-12M3 17c3-3 6-3 9-3"/></svg></div><div>Canopy Alternative<small>FUND TERMINAL</small></div></div>
+  <h6>Portfolio</h6>
+  <button data-go="overview" aria-current="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg><span>Overview</span></button>
+  <button data-go="holdings"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>Holdings</span></button>
+  <h6>Operations</h6>
+  <button data-go="documents"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h5l3 3h4a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></svg><span>Documents</span></button>
+  <button data-go="status"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Data status</span></button>
+  <div class="user"><b id="who">Signed out</b><a href="#" id="out" style="color:#8ea0c0">Sign out</a></div>
+</aside>
+<main>
+  <div class="top"><div><h1 id="title">Entropy Funds</h1><div class="sub" id="sub">Loading</div></div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><select id="fund" class="sel" aria-label="Fund"></select><button class="btn sec" id="refresh">Refresh</button></div></div>
+
+  <section class="view on" id="v-overview">
+    <div class="grid tiles" id="tiles"></div>
+    <div class="grid two" style="margin-bottom:16px">
+      <div class="card"><h3>NAV history <span class="seg" id="range"><button aria-pressed="false" data-r="90">3M</button><button aria-pressed="false" data-r="ytd">YTD</button><button aria-pressed="false" data-r="365">1Y</button><button aria-pressed="true" data-r="0">MAX</button></span></h3><div id="navchart"></div></div>
+      <div class="card"><h3>Market value by asset class</h3><div class="donut"><svg id="donut" width="150" height="150" viewBox="0 0 150 150"></svg><div class="legend" id="legend"></div></div></div>
+    </div>
+    <div class="grid two"><div class="card"><h3>Top 5 holdings by value</h3><div id="top"></div></div>
+      <div class="card"><h3>Weights by currency</h3><div id="ccy"></div></div></div>
+  </section>
+
+  <section class="view" id="v-holdings"><div class="card scroll"><h3>Holdings <input id="q" class="sel" placeholder="Search" aria-label="Search holdings"></h3>
+    <table><thead><tr><th class="s" data-k="description">Security</th><th class="s" data-k="asset_class">Class</th><th>Ccy</th><th class="s" data-k="quantity">Quantity</th><th class="s" data-k="price">Price</th><th class="s" data-k="market_value">Market value</th><th class="s" data-k="weight">Weight</th><th class="s" data-k="unrealized_pnl">Unrealised P&amp;L</th></tr></thead><tbody id="hb"></tbody></table></div></section>
+
+  <section class="view" id="v-documents">
+    <div class="card scroll" style="margin-bottom:16px"><h3>Statement tracker <span class="stamp" id="docstamp"></span></h3><table class="mx" id="tracker"></table></div>
+    <div class="card scroll"><h3>All documents</h3><table><thead><tr><th>File</th><th>Fund</th><th>Source</th><th>Type</th><th>Folder</th><th>Status</th><th>Received</th></tr></thead><tbody id="docs"></tbody></table></div>
+  </section>
+
+  <section class="view" id="v-status"><div class="card" style="margin-bottom:16px"><h3>Sources</h3><div id="src"></div></div>
+    <div class="card scroll"><h3>Sync log</h3><table><thead><tr><th>Time</th><th>Source</th><th>Status</th><th>Message</th></tr></thead><tbody id="logs"></tbody></table></div></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="/config.js"></script>
+<script>
+const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const M=v=>v==null?'-':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':Number(v).toFixed(0);
+const F=v=>v==null?'-':Number(v).toLocaleString('en-US',{maximumFractionDigits:2});
+const P=v=>v==null?'-':v.toFixed(2)+'%';
+const COL=['#1f3a6e','#9fb4d6','#e0643a','#4fa84a','#c9a227','#7a5aa6','#2a9d8f','#999'];
+let sb,D=null,fund='all',range=0,sort={k:'market_value',d:-1};
+const sess=()=>sb.auth.getSession().then(r=>r.data.session);
+async function load(){const s=await sess();if(!s)return;const r=await fetch('/api/data',{headers:{Authorization:'Bearer '+s.access_token}});
+ if(r.status===401){$('#err').textContent='This account is not allowed to view the terminal.';await sb.auth.signOut();return show(false)}
+ D=await r.json();draw()}
+function show(on){$('#login').style.display=on?'none':'grid'}
+function sel(){const f=D.funds;$('#fund').innerHTML='<option value="all">All funds</option>'+f.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('#fund').value=fund}
+function cur(){const pos=D.positions.filter(p=>fund==='all'||p.fund_id===fund);const nav=D.nav.filter(n=>fund==='all'||n.fund_id===fund);return{pos,nav}}
+function navSeries(nav){const m={};nav.forEach(n=>m[n.date]=(m[n.date]||0)+Number(n.nav||0));return Object.entries(m).sort()}
+function draw(){sel();const{pos,nav}=cur();const total=pos.reduce((a,p)=>a+Number(p.market_value||0),0);
+ const ser=navSeries(nav);const last=ser.at(-1);const prev=ser.at(-2);
+ $('#title').textContent=fund==='all'?'Entropy Funds':D.funds.find(f=>f.id===fund)?.name;
+ $('#sub').textContent=last?`NAV as of ${last[0]} · generated ${new Date(D.generated).toLocaleString()}`:'No IBKR data loaded yet. Connect the IBKR Flex query for this fund.';
+ const cash=pos.filter(p=>p.asset_class==='Cash').reduce((a,p)=>a+Number(p.market_value||0),0);
+ const dd=last&&prev?(last[1]/prev[1]-1)*100:null;
+ const t=(l,v,n,c='')=>`<div class="card tile"><div class="l">${l}</div><div class="v num ${c}">${v}</div><div class="n">${n}</div></div>`;
+ $('#tiles').innerHTML=t('NAV',last?M(last[1]):'-','USD, latest IBKR')+t('Positions value',M(total),pos.length+' lines')+t('Cash',M(cash),total?P(cash/total*100)+' of book':'')+t('Day change',dd==null?'-':P(dd),'vs prior NAV date',dd==null?'':dd<0?'neg':'pos');
+ navChart(ser);donut(pos,total);top(pos,total);holdings(pos,total);docs();status()}
+function navChart(ser){let s=ser;if(range){const c=new Date();if(range==='ytd')c.setMonth(0,1);else c.setDate(c.getDate()-range);const cs=c.toISOString().slice(0,10);s=ser.filter(x=>x[0]>=cs)}
+ if(s.length<2)return $('#navchart').innerHTML='<div class="empty"><div><b>No NAV history yet</b>This fills from the IBKR Flex NAV section as soon as the query is connected.</div></div>';
+ const W=640,H=220,pl=46,pb=22,v=s.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),pad=(mx-mn||1)*.1,lo=mn-pad,hi=mx+pad;
+ const X=i=>pl+i*(W-pl-8)/(s.length-1),Y=y=>8+(hi-y)*(H-8-pb)/(hi-lo);
+ const pts=s.map((x,i)=>`${X(i)},${Y(x[1])}`).join(' ');
+ let g='';for(let i=0;i<=4;i++){const y=lo+(hi-lo)*i/4;g+=`<line x1="${pl}" x2="${W-8}" y1="${Y(y)}" y2="${Y(y)}" stroke="#e6eaf0"/><text class="ax" x="${pl-6}" y="${Y(y)+3}" text-anchor="end">${M(y)}</text>`}
+ $('#navchart').innerHTML=`<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="NAV history">${g}<polygon points="${pl},${H-pb} ${pts} ${X(s.length-1)},${H-pb}" fill="#2f9e57" opacity=".12"/><polyline points="${pts}" fill="none" stroke="#2f9e57" stroke-width="2"/><circle cx="${X(s.length-1)}" cy="${Y(v.at(-1))}" r="3.5" fill="#2f9e57"/><text class="ax" x="${pl}" y="${H-6}">${s[0][0]}</text><text class="ax" x="${W-8}" y="${H-6}" text-anchor="end">${s.at(-1)[0]}</text></svg>`}
+function group(pos,key){const m={};pos.forEach(p=>{const k=p[key]||'Other';m[k]=(m[k]||0)+Math.abs(Number(p.market_value||0))});return Object.entries(m).sort((a,b)=>b[1]-a[1])}
+function donut(pos,total){const g=group(pos,'asset_class'),T=g.reduce((a,x)=>a+x[1],0)||1;if(!g.length){$('#donut').innerHTML='';$('#legend').innerHTML='<div class="stamp">No positions yet</div>';return}
+ let a=-Math.PI/2,s='';g.forEach(([n,v],i)=>{const f=v/T,b=a+Math.min(f,.9999)*2*Math.PI,l=f>.5?1:0,R=60,r=36,Pt=(x,y)=>[75+x*Math.cos(y),75+x*Math.sin(y)];const[a1,b1]=Pt(R,a),[a2,b2]=Pt(R,b),[a3,b3]=Pt(r,b),[a4,b4]=Pt(r,a);s+=`<path d="M${a1} ${b1}A${R} ${R} 0 ${l} 1 ${a2} ${b2}L${a3} ${b3}A${r} ${r} 0 ${l} 0 ${a4} ${b4}Z" fill="${COL[i%8]}"/>`;a=b});
+ $('#donut').innerHTML=s;$('#legend').innerHTML=g.map(([n,v],i)=>`<div><i style="background:${COL[i%8]}"></i>${esc(n)}<span class="num">${P(v/T*100)}</span></div>`).join('')}
+function top(pos,total){const t=[...pos].sort((a,b)=>b.market_value-a.market_value).slice(0,5),mx=t[0]?.market_value||1;
+ $('#top').innerHTML=t.map((p,i)=>`<div class="bar"><div class="r"><span>${i+1}. ${esc(p.description||p.symbol)}</span><span class="num">${M(p.market_value)}</span></div><div class="t"><span style="width:${p.market_value/mx*100}%"></span></div></div>`).join('')||'<div class="stamp">No positions yet</div>';
+ const g=group(pos,'currency'),T=g.reduce((a,x)=>a+x[1],0)||1;$('#ccy').innerHTML=g.map(([n,v])=>`<div class="bar"><div class="r"><span>${esc(n)}</span><span class="num">${P(v/T*100)}</span></div><div class="t"><span style="width:${v/T*100}%"></span></div></div>`).join('')}
+function holdings(pos,total){const q=$('#q').value.toLowerCase();let r=pos.map(p=>({...p,weight:total?p.market_value/total*100:null})).filter(p=>!q||(p.description+p.symbol+p.asset_class).toLowerCase().includes(q));
+ r.sort((a,b)=>sort.d*((a[sort.k]>b[sort.k])-(a[sort.k]<b[sort.k])));
+ $('#hb').innerHTML=r.map(p=>`<tr><td>${esc(p.description||p.symbol)}<div class="stamp">${esc(p.symbol)}</div></td><td>${esc(p.asset_class)}</td><td>${esc(p.currency)}</td><td class="num">${F(p.quantity)}</td><td class="num">${F(p.price)}</td><td class="num">${F(p.market_value)}</td><td class="num">${P(p.weight)}</td><td class="num ${p.unrealized_pnl<0?'neg':'pos'}">${F(p.unrealized_pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="stamp">No holdings loaded</td></tr>'}
+const SP={done:'<span class="pill p-ok"><i></i>Processed</span>',received:'<span class="pill p-info"><i></i>Received</span>',failed:'<span class="pill p-bad"><i></i>Failed</span>'};
+function docs(){const d=D.docs.filter(x=>fund==='all'||!x.fund_id||x.fund_id===fund);
+ $('#docs').innerHTML=d.slice(0,200).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.fund_id||'-')}</td><td>${esc(x.counterparty||'-')}</td><td>${esc(x.doc_type||'')}</td><td class="stamp">${esc(x.folder||'')}</td><td>${SP[x.status]||esc(x.status)}</td><td class="stamp">${(x.received_at||'').slice(0,10)}</td></tr>`).join('')||'<tr><td colspan="7" class="stamp">No documents yet. The Drive sync fills this.</td></tr>';
+ $('#docstamp').textContent=D.docs.length+' documents tracked';
+ const cps=[...new Set(D.docs.map(x=>x.counterparty).filter(Boolean))].sort(),mon=[];for(let i=5;i>=0;i--){const t=new Date();t.setMonth(t.getMonth()-i);mon.push(t.toISOString().slice(0,7))}
+ const has=(c,m)=>D.docs.some(x=>x.counterparty===c&&((x.period||'').replace(/[_ ]/g,'-').includes(m)||(x.received_at||'').slice(0,7)===m));
+ $('#tracker').innerHTML=cps.length?'<thead><tr><th>Source</th>'+mon.map(m=>`<th>${m}</th>`).join('')+'</tr></thead><tbody>'+cps.map(c=>`<tr><td>${esc(c)}</td>${mon.map(m=>`<td>${has(c,m)?'<span class="pill p-ok"><i></i>In</span>':'<span class="pill p-mute"><i></i>-</span>'}</td>`).join('')}</tr>`).join('')+'</tbody>':'<tbody><tr><td class="stamp">Waiting for the first Drive sync</td></tr></tbody>'}
+function status(){const L=D.logs,last=s=>L.find(l=>l.source.startsWith(s));const row=(n,l,h)=>`<div class="gap"><span class="pill ${l?(l.status==='ok'?'p-ok':'p-bad'):'p-warn'}"><i></i>${l?(l.status==='ok'?'Live':'Error'):'Not connected'}</span><div><b>${n}</b><p>${l?esc(l.message)+' · '+new Date(l.started_at).toLocaleString():h}</p></div></div>`;
+ $('#src').innerHTML=row('IBKR Income Fund',last('ibkr:income'),'Needs the Flex token and query ID')+row('IBKR Growth Fund',last('ibkr:growth'),'Needs the Flex token and query ID')+row('Google Drive documents',last('drive'),'Needs the Google service account');
+ $('#logs').innerHTML=L.map(l=>`<tr><td class="stamp">${new Date(l.started_at).toLocaleString()}</td><td>${esc(l.source)}</td><td>${esc(l.status)}</td><td>${esc(l.message)}</td></tr>`).join('')||'<tr><td colspan="4" class="stamp">No syncs yet</td></tr>'}
+document.querySelectorAll('aside button[data-go]').forEach(b=>b.onclick=()=>{document.querySelectorAll('aside button').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','true');document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('#v-'+b.dataset.go).classList.add('on')});
+$('#fund').onchange=e=>{fund=e.target.value;draw()};$('#q').oninput=()=>draw();$('#refresh').onclick=load;
+document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#range button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');range=b.dataset.r==='ytd'?'ytd':Number(b.dataset.r);draw()});
+document.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{sort={k:h.dataset.k,d:sort.k===h.dataset.k?-sort.d:-1};draw()});
+(async()=>{if(!window.CANOPY_CFG||!CANOPY_CFG.url){show(false);$('#err').textContent='Supabase is not configured yet.';return}
+ sb=supabase.createClient(CANOPY_CFG.url,CANOPY_CFG.anon);$('#lf').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)$('#err').textContent=error.message;else{show(true);const s=await sess();$('#who').textContent=s.user.email;load()}};
+ $('#out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();show(false);D=null};
+ const s=await sess();if(s){$('#who').textContent=s.user.email;show(true);load();setInterval(load,300000)}else show(false)})();
+</script>
+</body>
+</html>
