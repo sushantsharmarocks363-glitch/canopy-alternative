@@ -25,6 +25,7 @@ aside button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;p
 aside button:hover{background:var(--ink2)}aside button[aria-current=true]{background:var(--ink2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
 aside button:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 aside svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7}
+.user button{background:#1f6feb;color:#fff;border:0;border-radius:7px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}.user button:disabled{opacity:.6;cursor:default}
 .user{margin-top:auto;padding:12px 10px;border-top:1px solid #26344f;font-size:12px;color:#8ea0c0}.user b{display:block;color:#fff;font-weight:500}
 main{flex:1;min-width:0;height:100%;overflow:auto;padding:22px 28px 48px}
 .top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:flex-end;justify-content:space-between;margin-bottom:18px}
@@ -79,7 +80,7 @@ th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
   <h6>Operations</h6>
   <button data-go="documents"><svg viewBox="0 0 24 24"><path d="M4 5a2 2 0 012-2h5l3 3h4a2 2 0 012 2v11a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></svg><span>Documents</span></button>
   <button data-go="status"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2zM12 10v5M12 18v.5"/></svg><span>Data status</span></button>
-  <div class="user"><b id="who">Signed out</b><a href="#" id="out" style="color:#8ea0c0">Sign out</a></div>
+  <div class="user"><button id="refresh" title="Pull a fresh IBKR snapshot">Refresh</button><b id="who">Signed out</b><a href="#" id="out" style="color:#8ea0c0">Sign out</a></div>
 </aside>
 <main>
   <div class="top"><div><h1 id="title">Entropy Funds</h1><div class="sub" id="sub">Loading</div></div>
@@ -91,6 +92,9 @@ th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
       <div class="card"><h3>NAV history <span class="seg" id="range"><button aria-pressed="false" data-r="90">3M</button><button aria-pressed="false" data-r="ytd">YTD</button><button aria-pressed="false" data-r="365">1Y</button><button aria-pressed="true" data-r="0">MAX</button></span></h3><div id="navchart"></div></div>
       <div class="card"><h3>Market value by asset class</h3><div class="donut"><svg id="donut" width="150" height="150" viewBox="0 0 150 150"></svg><div class="legend" id="legend"></div></div></div>
     </div>
+    <div class="card" style="margin-bottom:16px"><h3>How the net asset value is built up</h3>
+      <table><thead><tr><th>Source</th><th>Comes from</th><th class="num">Value</th><th class="num">Share</th></tr></thead><tbody id="buildup"></tbody></table>
+      <div class="stamp" style="margin-top:8px">Every figure here is added up from the IBKR feed and from the statements in the Drive. Nothing is typed in by hand.</div></div>
     <div class="grid two"><div class="card"><h3>Top 5 holdings by value</h3><div id="top"></div></div>
       <div class="card"><h3>Weights by currency</h3><div id="ccy"></div></div></div>
   </section>
@@ -123,6 +127,9 @@ function show(on){$('#login').style.display=on?'none':'grid'}
 function sel(){const f=D.funds;$('#fund').innerHTML='<option value="all">All funds</option>'+f.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('#fund').value=fund}
 function cur(){const pos=D.positions.filter(p=>fund==='all'||p.fund_id===fund);const nav=D.nav.filter(n=>fund==='all'||n.fund_id===fund);return{pos,nav}}
 function navSeries(nav){const m={};nav.forEach(n=>m[n.date]=(m[n.date]||0)+Number(n.nav||0));return Object.entries(m).sort()}
+function buildup(pos,total){const m={};pos.forEach(p=>{const k=p.source||'unknown';m[k]=(m[k]||0)+Number(p.market_value||0)});
+ const g=Object.entries(m).sort((a,b)=>b[1]-a[1]);const el=$('#buildup');if(!el)return;
+ el.innerHTML=g.length?g.map(([n,v])=>`<tr><td>${esc(n==='ibkr'?'IBKR (live)':n)}</td><td class="stamp">${n==='ibkr'?'Flex query':'from statements'}</td><td class="num">${M(v)}</td><td class="num">${total?P(v/total*100):''}</td></tr>`).join('')+`<tr style="font-weight:700;border-top:2px solid #cfd8e6"><td>Total</td><td></td><td class="num">${M(total)}</td><td class="num">100.0%</td></tr>`:'<tr><td colspan="4" class="stamp">Nothing added up yet. Connect IBKR and let the first statements arrive.</td></tr>';}
 function draw(){sel();const{pos,nav}=cur();const total=pos.reduce((a,p)=>a+Number(p.market_value||0),0);
  const ser=navSeries(nav);const last=ser.at(-1);const prev=ser.at(-2);
  $('#title').textContent=fund==='all'?'Entropy Funds':D.funds.find(f=>f.id===fund)?.name;
@@ -130,8 +137,10 @@ function draw(){sel();const{pos,nav}=cur();const total=pos.reduce((a,p)=>a+Numbe
  const cash=pos.filter(p=>p.asset_class==='Cash').reduce((a,p)=>a+Number(p.market_value||0),0);
  const dd=last&&prev?(last[1]/prev[1]-1)*100:null;
  const t=(l,v,n,c='')=>`<div class="card tile"><div class="l">${l}</div><div class="v num ${c}">${v}</div><div class="n">${n}</div></div>`;
- $('#tiles').innerHTML=t('NAV',last?M(last[1]):'-','USD, latest IBKR')+t('Positions value',M(total),pos.length+' lines')+t('Cash',M(cash),total?P(cash/total*100)+' of book':'')+t('Day change',dd==null?'-':P(dd),'vs prior NAV date',dd==null?'':dd<0?'neg':'pos');
- navChart(ser);donut(pos,total);topHold(pos,total);holdings(pos,total);docs();srcStatus()}
+ const srcN=new Set(pos.map(p=>p.source||'?')).size;
+ const diff=last&&total?(total-last[1]):null;
+ $('#tiles').innerHTML=t('Net asset value',total?M(total):'-',total?`added up from ${pos.length} lines across ${srcN} source${srcN===1?'':'s'}`:'nothing loaded yet')+t('Cash',M(cash),total?P(cash/total*100)+' of book':'')+t('Day change',dd==null?'-':P(dd),'vs prior NAV date')+t('Custodian NAV',last?M(last[1]):'-',diff==null?'reported figure':`our build-up is ${diff>=0?'+':''}${M(diff)} vs this`,diff!=null&&last[1]&&Math.abs(diff/last[1])>0.005?'bad':'',dd==null?'':dd<0?'neg':'pos');
+ navChart(ser);donut(pos,total);topHold(pos,total);buildup(pos,total);holdings(pos,total);docs();srcStatus()}
 function navChart(ser){let s=ser;if(range){const c=new Date();if(range==='ytd')c.setMonth(0,1);else c.setDate(c.getDate()-range);const cs=c.toISOString().slice(0,10);s=ser.filter(x=>x[0]>=cs)}
  if(s.length<2)return $('#navchart').innerHTML='<div class="empty"><div><b>No NAV history yet</b>This fills from the IBKR Flex NAV section as soon as the query is connected.</div></div>';
  const W=640,H=220,pl=46,pb=22,v=s.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),pad=(mx-mn||1)*.1,lo=mn-pad,hi=mx+pad;
@@ -149,7 +158,7 @@ function topHold(pos,total){const t=[...pos].sort((a,b)=>b.market_value-a.market
 function holdings(pos,total){const q=$('#q').value.toLowerCase();let r=pos.map(p=>({...p,weight:total?p.market_value/total*100:null})).filter(p=>!q||(p.description+p.symbol+p.asset_class).toLowerCase().includes(q));
  r.sort((a,b)=>sort.d*((a[sort.k]>b[sort.k])-(a[sort.k]<b[sort.k])));
  $('#hb').innerHTML=r.map(p=>`<tr><td>${esc(p.description||p.symbol)}<div class="stamp">${esc(p.symbol)}</div></td><td>${esc(p.asset_class)}</td><td>${esc(p.currency)}</td><td class="num">${F(p.quantity)}</td><td class="num">${F(p.price)}</td><td class="num">${F(p.market_value)}</td><td class="num">${P(p.weight)}</td><td class="num ${p.unrealized_pnl<0?'neg':'pos'}">${F(p.unrealized_pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="stamp">No holdings loaded</td></tr>'}
-const SP={done:'<span class="pill p-ok"><i></i>Processed</span>',received:'<span class="pill p-info"><i></i>Received</span>',failed:'<span class="pill p-bad"><i></i>Failed</span>'};
+const SP={processed:'<span class="pill p-ok"><i></i>Read</span>',done:'<span class="pill p-ok"><i></i>Read</span>',received:'<span class="pill p-info"><i></i>Waiting to be read</span>',review:'<span class="pill p-warn"><i></i>Needs review</span>',failed:'<span class="pill p-bad"><i></i>Failed</span>'};
 const money=n=>n==null?'':Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
 function read(x){const e=x.extracted;if(!e)return '';if(e.nav_rows)return `${e.nav_rows} NAV rows (${e.first||''} to ${e.last||''})`;
  const b=[];if(e.market_value!=null)b.push('Value '+money(e.market_value));if(e.quantity!=null)b.push('Units '+money(e.quantity));
@@ -170,6 +179,11 @@ document.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{sort={k:h.dataset.k,
 (async()=>{if(!window.CANOPY_CFG||!CANOPY_CFG.url){show(false);$('#err').textContent='Supabase is not configured yet.';return}
  sb=supabase.createClient(CANOPY_CFG.url,CANOPY_CFG.anon);$('#lf').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)$('#err').textContent=error.message;else{show(true);const s=await sess();$('#who').textContent=s.user.email;load()}};
  $('#out').onclick=async e=>{e.preventDefault();await sb.auth.signOut();show(false);D=null};
+ $('#refresh').onclick=async()=>{const b=$('#refresh');if(b.disabled)return;b.disabled=true;const was=b.textContent;b.textContent='Refreshing...';
+  try{const s0=await sess();const r=await fetch('/api/refresh',{headers:{Authorization:'Bearer '+s0.access_token}});const j=await r.json().catch(()=>({}));
+   await load();b.textContent=!r.ok?'Failed':(j.configured?'Updated':'No IBKR yet');if(!r.ok)console.warn(j);}
+  catch(e){b.textContent='Failed'}
+  setTimeout(()=>{b.textContent=was;b.disabled=false},2500)};
  const s=await sess();if(s){$('#who').textContent=s.user.email;show(true);load();setInterval(load,300000)}else show(false)})();
 </script>
 </body>

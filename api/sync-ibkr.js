@@ -18,8 +18,7 @@ async function flex(token, query) {
   throw new Error('IBKR statement not ready');
 }
 const cls = c => ({ STK: 'Equity', BOND: 'Bond', OPT: 'Option', FUT: 'Future', FUND: 'Fund', CASH: 'Cash' }[c] || c || 'Other');
-export default async function handler(req, res) {
-  if (!cronOk(req)) return res.status(401).end();
+export async function runIbkr() {
   const out = {};
   for (const id of ['income', 'growth']) {
     const T = process.env[`IBKR_${id.toUpperCase()}_TOKEN`], Q = process.env[`IBKR_${id.toUpperCase()}_QUERY`];
@@ -43,5 +42,9 @@ export default async function handler(req, res) {
       await log(`ibkr:${id}`, 'ok', out[id]);
     } catch (e) { out[id] = e.message; await log(`ibkr:${id}`, 'error', e.message); }
   }
-  res.json(out);
+  return out;
+}
+export default async function handler(req, res) {
+  if (!cronOk(req)) return res.status(401).end();
+  res.json(await runIbkr());
 }
