@@ -15,10 +15,11 @@ export default async function handler(req, res) {
   const started = Date.now();
   let done = 0, failed = 0, review = 0;
   try {
-    const tk = await driveToken(req, process.env.DRIVE_FOLDER_ID || '1KKoqAJT_wBvSAv8qXlFpKMglSqmagzQ9');
     const r0 = await sb(`documents?status=eq.received&order=received_at.desc&limit=${MAX}`, { method: 'GET' });
     const todo = r0.ok ? await r0.json() : [];
     if (!r0.ok) throw new Error('documents query: ' + (await r0.text()).slice(0, 200));
+    if (!todo.length) { await log('parse', 'ok', 'nothing waiting'); return res.json({ processed: 0, review: 0, failed: 0 }); }
+    const tk = await driveToken(req, process.env.DRIVE_FOLDER_ID || '1KKoqAJT_wBvSAv8qXlFpKMglSqmagzQ9');
     for (const d of todo) {
       if (Date.now() - started > 45000) break;
       try {
