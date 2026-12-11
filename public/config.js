@@ -1,1 +1,1 @@
-window.CANOPY_CFG={url:"",anon:""};
+window.CANOPY_CFG={url:"https://fbwounbsqykfxkrnpkyd.supabase.co",anon:"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZid291bmJzcXlrZnhrcm5wa3lkIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5NzEwNjAsImV4cCI6MjExMjU0NzA2MH0.tMtQtimorsRolmuibpCyeW7hSUhgiRLT0khqQma5Fvc"};
