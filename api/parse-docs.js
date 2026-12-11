@@ -1,6 +1,7 @@
 import { sb, upsert, log, cronOk } from './_lib.js';
 import { driveToken } from './_google.js';
 import { pdfText, navRows, readStatement } from './_parse.js';
+import { rate, guessCurrency } from './_fx.js';
 
 const MAX = 25; // per run, so a cold start never times out
 
@@ -38,18 +39,25 @@ export default async function handler(req, res) {
           if (text.replace(/\s/g, '').length < 40) { status = 'review'; error = 'Scanned or image-only PDF, no text to read'; }
           else {
             extracted = readStatement(text, d.counterparty);
-            const v = extracted.market_value;
+            const ccy = guessCurrency(text, d.counterparty);
+            let fx = 1;
+            if (ccy !== 'USD' && extracted.market_value != null) {
+              try { fx = await rate(ccy, 'USD', extracted.as_of || d.period); }
+              catch (e) { status = 'review'; error = 'Could not get the ' + ccy + '/USD rate: ' + e.message; }
+            }
+            extracted = { ...extracted, currency: ccy, fx_to_usd: fx, native_value: extracted.market_value };
+            const v = extracted.market_value == null ? null : +(extracted.market_value * fx).toFixed(2);
             if (v == null) { status = 'review'; error = 'No value found on the statement'; }
             else {
               const as_of = extracted.as_of || d.period || new Date().toISOString().slice(0, 10);
               if (d.fund_id) await upsert('positions', [{
                 fund_id: d.fund_id, as_of, symbol: (d.counterparty || 'DOC').toUpperCase(),
-                description: d.name, asset_class: null, currency: null,
+                description: d.name, asset_class: null, currency: ccy,
                 quantity: extracted.quantity ?? null, price: extracted.price ?? null,
                 market_value: v, cost_basis: extracted.cost_basis ?? null, source: d.counterparty || 'Document',
               }], 'fund_id,as_of,symbol,source');
               else { status = 'review'; error = 'Could not tell which fund this belongs to'; }
-              if (extracted.check) { status = 'review'; error = extracted.check; }
+              if (extracted.check && status !== 'review') { status = 'review'; error = extracted.check; }
             }
             extracted = { ...extracted, pages };
           }

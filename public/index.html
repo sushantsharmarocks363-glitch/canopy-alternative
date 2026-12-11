@@ -161,7 +161,7 @@ function holdings(pos,total){const q=$('#q').value.toLowerCase();let r=pos.map(p
 const SP={processed:'<span class="pill p-ok"><i></i>Read</span>',done:'<span class="pill p-ok"><i></i>Read</span>',received:'<span class="pill p-info"><i></i>Waiting to be read</span>',review:'<span class="pill p-warn"><i></i>Needs review</span>',failed:'<span class="pill p-bad"><i></i>Failed</span>'};
 const money=n=>n==null?'':Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
 function read(x){const e=x.extracted;if(!e)return '';if(e.nav_rows)return `${e.nav_rows} NAV rows (${e.first||''} to ${e.last||''})`;
- const b=[];if(e.market_value!=null)b.push('Value '+money(e.market_value));if(e.quantity!=null)b.push('Units '+money(e.quantity));
+ const b=[];if(e.market_value!=null)b.push((e.currency&&e.currency!=='USD'?e.currency+' ':'Value ')+money(e.market_value)+(e.fx_to_usd&&e.fx_to_usd!==1?` @ ${e.fx_to_usd} = USD ${money(e.market_value*e.fx_to_usd)}`:''));if(e.quantity!=null)b.push('Units '+money(e.quantity));
  if(e.price!=null)b.push('Price '+money(e.price));if(e.as_of)b.push('as at '+e.as_of);return esc(b.join(' · '));}
 function docs(){const d=D.docs.filter(x=>fund==='all'||!x.fund_id||x.fund_id===fund);
  $('#docs').innerHTML=d.slice(0,200).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.fund_id||'-')}</td><td>${esc(x.counterparty||'-')}</td><td>${esc(x.doc_type||'')}</td><td class="stamp">${read(x)}</td><td>${SP[x.status]||esc(x.status)}${x.error?`<div class="stamp" style="max-width:260px">${esc(x.error)}</div>`:''}</td><td class="stamp">${(x.received_at||'').slice(0,10)}</td></tr>`).join('')||'<tr><td colspan="7" class="stamp">No documents yet. The Drive sync fills this.</td></tr>';

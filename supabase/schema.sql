@@ -31,3 +31,5 @@ alter table sync_log enable row level security;
 alter table documents add column if not exists extracted jsonb;
 create table if not exists app_secrets (key text primary key, value text not null, updated_at timestamptz default now());
 alter table app_secrets enable row level security;
+create table if not exists fx_rates (base text, quote text, date date, rate numeric not null, fixing_date date, primary key (base, quote, date));
+alter table fx_rates enable row level security;
