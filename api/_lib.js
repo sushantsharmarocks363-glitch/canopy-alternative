@@ -1,11 +1,15 @@
 const URL_ = process.env.SUPABASE_URL;
 const KEY = process.env.SUPABASE_SERVICE_KEY;
-export const sb = (path, opt = {}) =>
-  fetch(`${URL_}/rest/v1/${path}`, {
+export const sb = (path, opt = {}) => {
+  const write = opt.method && opt.method !== 'GET';
+  return fetch(`${URL_}/rest/v1/${path}`, {
     ...opt,
     headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates,return=minimal', ...(opt.headers || {}) },
+      // Prefer on a GET suppresses the body, so it is only for writes.
+      ...(write ? { Prefer: 'resolution=merge-duplicates,return=minimal' } : {}),
+      ...(opt.headers || {}) },
   });
+};
 export const upsert = async (table, rows, conflict) => {
   if (!rows.length) return;
   for (let i = 0; i < rows.length; i += 500) {
