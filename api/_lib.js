@@ -17,12 +17,13 @@ export const log = (source, status, message) =>
   sb('sync_log', { method: 'POST', body: JSON.stringify([{ source, status, message: String(message).slice(0, 500) }]) });
 export async function user(req) {
   const t = (req.headers.authorization || '').replace('Bearer ', '');
-  if (!t) return null;
+  if (!t) return { error: 'Sign in required' };
   const r = await fetch(`${URL_}/auth/v1/user`, { headers: { apikey: process.env.SUPABASE_ANON_KEY, Authorization: `Bearer ${t}` } });
-  if (!r.ok) return null;
+  if (!r.ok) return { error: `Session check failed (${r.status}). The site key may not match the project.` };
   const u = await r.json();
   const allow = (process.env.ALLOWED_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-  if (allow.length && !allow.includes((u.email || '').toLowerCase())) return null;
+  if (allow.length && !allow.includes((u.email || '').toLowerCase()))
+    return { error: `${u.email} is not on the allowed list (${allow.length} entries).` };
   return u;
 }
 export const cronOk = req => !process.env.CRON_SECRET || req.headers.authorization === `Bearer ${process.env.CRON_SECRET}`;

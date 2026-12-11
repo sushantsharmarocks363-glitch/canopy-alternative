@@ -1,6 +1,7 @@
 import { sb, user } from './_lib.js';
 export default async function handler(req, res) {
-  if (!(await user(req))) return res.status(401).json({ error: 'Sign in required' });
+  const u = await user(req);
+  if (!u || u.error) return res.status(401).json({ error: (u && u.error) || 'Sign in required' });
   const get = async p => (await sb(p, { method: 'GET' })).json();
   const [funds, nav, pos, docs, logs] = await Promise.all([
     get('funds?select=*&order=sort'),

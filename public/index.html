@@ -117,7 +117,7 @@ const COL=['#1f3a6e','#9fb4d6','#e0643a','#4fa84a','#c9a227','#7a5aa6','#2a9d8f'
 let sb,D=null,fund='all',range=0,sort={k:'market_value',d:-1};
 const sess=()=>sb.auth.getSession().then(r=>r.data.session);
 async function load(){const s=await sess();if(!s)return;const r=await fetch('/api/data',{headers:{Authorization:'Bearer '+s.access_token}});
- if(r.status===401){$('#err').textContent='This account is not allowed to view the terminal.';await sb.auth.signOut();return show(false)}
+ if(r.status===401){let m='Sign in required';try{m=(await r.clone().json()).error||m}catch(e){}$('#err').textContent=m;await sb.auth.signOut();return show(false)}
  D=await r.json();draw()}
 function show(on){$('#login').style.display=on?'none':'grid'}
 function sel(){const f=D.funds;$('#fund').innerHTML='<option value="all">All funds</option>'+f.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('#fund').value=fund}
