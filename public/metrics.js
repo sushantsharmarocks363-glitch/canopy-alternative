@@ -49,9 +49,12 @@
     return y < 1 ? tr : (1 + tr) ** (1 / y) - 1; // no annualising a stub period upward
   }
 
+  const MIN_OBS = 8;   // below this a volatility figure is noise, not information
+  const MIN_PAIRS = 12; // below this a beta is not worth quoting
+
   function vol(series) {
     const st = steps(series);
-    if (st.length < 3) return null;
+    if (st.length < MIN_OBS) return null;
     const s = stdev(st.map(x => x.r)), n = perYear(st);
     return s == null || !n ? null : s * Math.sqrt(n);
   }
@@ -75,7 +78,7 @@
 
   function sortino(series, rf) {
     const st = steps(series);
-    if (st.length < 3) return null;
+    if (st.length < MIN_OBS) return null;
     const n = perYear(st);
     const target = (1 + rf) ** (1 / n) - 1;
     const down = st.map(x => Math.min(x.r - target, 0));
@@ -88,7 +91,7 @@
   function align(series, bench) {
     const m = new Map(bench);
     const pairs = series.filter(([dt]) => m.has(dt)).map(([dt, v]) => [dt, v, m.get(dt)]);
-    if (pairs.length < 4) return null;
+    if (pairs.length < MIN_PAIRS) return null;
     const a = steps(pairs.map(p => [p[0], p[1]]));
     const b = steps(pairs.map(p => [p[0], p[2]]));
     const n = Math.min(a.length, b.length);
@@ -137,10 +140,10 @@
       drawdownFrom: md ? md.from : null,
       drawdownTo: md ? md.to : null,
       calmar: c != null && md && md.depth < 0 ? c / Math.abs(md.depth) : null,
-      best: rs.length ? Math.max(...rs) : null,
-      worst: rs.length ? Math.min(...rs) : null,
-      positiveShare: rs.length ? rs.filter(x => x > 0).length / rs.length : null,
-      var95: rs.length >= 10 ? [...rs].sort((a, b) => a - b)[Math.floor(rs.length * 0.05)] : null,
+      var95: rs.length >= 20 ? [...rs].sort((a, b) => a - b)[Math.floor(rs.length * 0.05)] : null,
+      best: rs.length >= 3 ? Math.max(...rs) : null,
+      worst: rs.length >= 3 ? Math.min(...rs) : null,
+      positiveShare: rs.length >= MIN_OBS ? rs.filter(x => x > 0).length / rs.length : null,
       riskFree: rf,
       perYear: perYear(st),
     };
