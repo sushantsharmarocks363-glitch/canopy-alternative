@@ -1,0 +1,65 @@
+import { sb, upsert, log, cronOk } from './_lib.js';
+import { driveToken } from './_google.js';
+import { pdfText, navRows, readStatement } from './_parse.js';
+
+const MAX = 25; // per run, so a cold start never times out
+
+async function download(tk, id) {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media&supportsAllDrives=true`, { headers: { Authorization: `Bearer ${tk}` } });
+  if (!r.ok) throw new Error(`download ${r.status}`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+export default async function handler(req, res) {
+  if (!cronOk(req)) return res.status(401).end();
+  const started = Date.now();
+  let done = 0, failed = 0, review = 0;
+  try {
+    const tk = await driveToken(req);
+    const todo = await (await sb(`documents?status=eq.received&order=received_at.desc&limit=${MAX}`, { method: 'GET' })).json();
+    for (const d of todo) {
+      if (Date.now() - started > 45000) break;
+      try {
+        const buf = await download(tk, d.drive_file_id);
+        const name = (d.name || '').toLowerCase();
+        let extracted = null, status = 'processed', error = null;
+
+        if (/\.(xlsx|xlsm)$/.test(name)) {
+          const rows = await navRows(buf);
+          if (rows.length) {
+            await upsert('nav_history', rows, 'fund_id,date');
+            extracted = { nav_rows: rows.length, first: rows[0]?.date, last: rows[rows.length - 1]?.date };
+          } else { status = 'review'; error = 'No date and NAV columns found in the workbook'; }
+        } else if (/\.pdf$/.test(name)) {
+          const { text, pages } = await pdfText(buf);
+          if (text.replace(/\s/g, '').length < 40) { status = 'review'; error = 'Scanned or image-only PDF, no text to read'; }
+          else {
+            extracted = readStatement(text, d.counterparty);
+            const v = extracted.market_value;
+            if (v == null) { status = 'review'; error = 'No value found on the statement'; }
+            else {
+              const as_of = extracted.as_of || d.period || new Date().toISOString().slice(0, 10);
+              if (d.fund_id) await upsert('positions', [{
+                fund_id: d.fund_id, as_of, symbol: (d.counterparty || 'DOC').toUpperCase(),
+                description: d.name, asset_class: null, currency: null,
+                quantity: extracted.quantity ?? null, price: extracted.price ?? null,
+                market_value: v, cost_basis: extracted.cost_basis ?? null, source: d.counterparty || 'Document',
+              }], 'fund_id,as_of,symbol,source');
+              else { status = 'review'; error = 'Could not tell which fund this belongs to'; }
+              if (extracted.check) { status = 'review'; error = extracted.check; }
+            }
+            extracted = { ...extracted, pages };
+          }
+        } else { status = 'review'; error = 'Not a PDF or spreadsheet'; }
+
+        await sb(`documents?drive_file_id=eq.${d.drive_file_id}`, { method: 'PATCH', body: JSON.stringify({ status, error, extracted, processed_at: new Date().toISOString() }) });
+        status === 'review' ? review++ : done++;
+      } catch (e) {
+        failed++;
+        await sb(`documents?drive_file_id=eq.${d.drive_file_id}`, { method: 'PATCH', body: JSON.stringify({ status: 'failed', error: String(e.message).slice(0, 300) }) });
+      }
+    }
+    await log('parse', failed ? 'error' : 'ok', `${done} read, ${review} need review, ${failed} failed`);
+    res.json({ processed: done, review, failed });
+  } catch (e) { await log('parse', 'error', e.message); res.status(500).json({ error: e.message }); }
+}

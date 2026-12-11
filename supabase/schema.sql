@@ -26,3 +26,8 @@ alter table nav_history enable row level security;
 alter table positions enable row level security;
 alter table documents enable row level security;
 alter table sync_log enable row level security;
+
+-- added later: parsed figures per document, and a safe home for the Drive fallback token
+alter table documents add column if not exists extracted jsonb;
+create table if not exists app_secrets (key text primary key, value text not null, updated_at timestamptz default now());
+alter table app_secrets enable row level security;

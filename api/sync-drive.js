@@ -1,20 +1,5 @@
 import { upsert, log, cronOk } from './_lib.js';
-const PN = process.env.GCP_PROJECT_NUMBER || '463144622572';
-const SA = process.env.GCP_SA_EMAIL || 'canopy-drive-reader@canopy-alternative.iam.gserviceaccount.com';
-const PROV = `//iam.googleapis.com/projects/${PN}/locations/global/workloadIdentityPools/vercel-pool/providers/vercel`;
-// Keyless: Vercel OIDC token -> Google STS -> impersonate service account (no secret stored anywhere)
-async function token(req) {
-  const oidc = req.headers['x-vercel-oidc-token'] || process.env.VERCEL_OIDC_TOKEN;
-  if (!oidc) throw new Error('No Vercel OIDC token (enable OIDC in project settings)');
-  const sts = await (await fetch('https://sts.googleapis.com/v1/token', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ grantType: 'urn:ietf:params:oauth:grant-type:token-exchange', audience: PROV, scope: 'https://www.googleapis.com/auth/cloud-platform',
-      requestedTokenType: 'urn:ietf:params:oauth:token-type:access_token', subjectToken: oidc, subjectTokenType: 'urn:ietf:params:oauth:token-type:jwt' }) })).json();
-  if (!sts.access_token) throw new Error('Google STS failed: ' + JSON.stringify(sts).slice(0, 200));
-  const r = await (await fetch(`https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${SA}:generateAccessToken`, { method: 'POST',
-    headers: { Authorization: `Bearer ${sts.access_token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ scope: ['https://www.googleapis.com/auth/drive.readonly'] }) })).json();
-  if (!r.accessToken) throw new Error('Impersonation failed: ' + JSON.stringify(r).slice(0, 200));
-  return r.accessToken;
-}
+import { driveToken } from './_google.js';
 async function walk(tk, folder, path, out) {
   let page = '';
   do {
@@ -47,7 +32,7 @@ export default async function handler(req, res) {
   if (!cronOk(req)) return res.status(401).end();
   const FOLDER = process.env.DRIVE_FOLDER_ID || '1KKoqAJT_wBvSAv8qXlFpKMglSqmagzQ9';
   try {
-    const tk = await token(req);
+    const tk = await driveToken(req, FOLDER);
     const files = [];
     await walk(tk, FOLDER, '', files);
     const rows = files.map(f => ({ drive_file_id: f.id, name: f.name, folder: f.folder, received_at: f.createdTime, ...classify(f.name, f.folder) }));

@@ -1,1 +1,1 @@
-{ "name": "canopy-alternative", "private": true, "type": "module", "version": "1.0.0" }
+{"name":"canopy-alternative","private":true,"type":"module","version":"1.0.0","dependencies":{"exceljs":"^4.4.0","unpdf":"^3.0.0"}}

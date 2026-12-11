@@ -100,7 +100,7 @@ th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
 
   <section class="view" id="v-documents">
     <div class="card scroll" style="margin-bottom:16px"><h3>Statement tracker <span class="stamp" id="docstamp"></span></h3><table class="mx" id="tracker"></table></div>
-    <div class="card scroll"><h3>All documents</h3><table><thead><tr><th>File</th><th>Fund</th><th>Source</th><th>Type</th><th>Folder</th><th>Status</th><th>Received</th></tr></thead><tbody id="docs"></tbody></table></div>
+    <div class="card scroll"><h3>All documents</h3><table><thead><tr><th>File</th><th>Fund</th><th>Source</th><th>Type</th><th>Read from it</th><th>Status</th><th>Received</th></tr></thead><tbody id="docs"></tbody></table></div>
   </section>
 
   <section class="view" id="v-status"><div class="card" style="margin-bottom:16px"><h3>Sources</h3><div id="src"></div></div>
@@ -150,8 +150,12 @@ function holdings(pos,total){const q=$('#q').value.toLowerCase();let r=pos.map(p
  r.sort((a,b)=>sort.d*((a[sort.k]>b[sort.k])-(a[sort.k]<b[sort.k])));
  $('#hb').innerHTML=r.map(p=>`<tr><td>${esc(p.description||p.symbol)}<div class="stamp">${esc(p.symbol)}</div></td><td>${esc(p.asset_class)}</td><td>${esc(p.currency)}</td><td class="num">${F(p.quantity)}</td><td class="num">${F(p.price)}</td><td class="num">${F(p.market_value)}</td><td class="num">${P(p.weight)}</td><td class="num ${p.unrealized_pnl<0?'neg':'pos'}">${F(p.unrealized_pnl)}</td></tr>`).join('')||'<tr><td colspan="8" class="stamp">No holdings loaded</td></tr>'}
 const SP={done:'<span class="pill p-ok"><i></i>Processed</span>',received:'<span class="pill p-info"><i></i>Received</span>',failed:'<span class="pill p-bad"><i></i>Failed</span>'};
+const money=n=>n==null?'':Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+function read(x){const e=x.extracted;if(!e)return '';if(e.nav_rows)return `${e.nav_rows} NAV rows (${e.first||''} to ${e.last||''})`;
+ const b=[];if(e.market_value!=null)b.push('Value '+money(e.market_value));if(e.quantity!=null)b.push('Units '+money(e.quantity));
+ if(e.price!=null)b.push('Price '+money(e.price));if(e.as_of)b.push('as at '+e.as_of);return esc(b.join(' · '));}
 function docs(){const d=D.docs.filter(x=>fund==='all'||!x.fund_id||x.fund_id===fund);
- $('#docs').innerHTML=d.slice(0,200).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.fund_id||'-')}</td><td>${esc(x.counterparty||'-')}</td><td>${esc(x.doc_type||'')}</td><td class="stamp">${esc(x.folder||'')}</td><td>${SP[x.status]||esc(x.status)}</td><td class="stamp">${(x.received_at||'').slice(0,10)}</td></tr>`).join('')||'<tr><td colspan="7" class="stamp">No documents yet. The Drive sync fills this.</td></tr>';
+ $('#docs').innerHTML=d.slice(0,200).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.fund_id||'-')}</td><td>${esc(x.counterparty||'-')}</td><td>${esc(x.doc_type||'')}</td><td class="stamp">${read(x)}</td><td>${SP[x.status]||esc(x.status)}${x.error?`<div class="stamp" style="max-width:260px">${esc(x.error)}</div>`:''}</td><td class="stamp">${(x.received_at||'').slice(0,10)}</td></tr>`).join('')||'<tr><td colspan="7" class="stamp">No documents yet. The Drive sync fills this.</td></tr>';
  $('#docstamp').textContent=D.docs.length+' documents tracked';
  const cps=[...new Set(D.docs.map(x=>x.counterparty).filter(Boolean))].sort(),mon=[];for(let i=5;i>=0;i--){const t=new Date();t.setMonth(t.getMonth()-i);mon.push(t.toISOString().slice(0,7))}
  const has=(c,m)=>D.docs.some(x=>x.counterparty===c&&((x.period||'').replace(/[_ ]/g,'-').includes(m)||(x.received_at||'').slice(0,7)===m));
