@@ -25,6 +25,15 @@ aside button{all:unset;cursor:pointer;display:flex;align-items:center;gap:10px;p
 aside button:hover{background:var(--ink2)}aside button[aria-current=true]{background:var(--ink2);color:#fff;box-shadow:inset 3px 0 0 var(--accent)}
 aside button:focus-visible,.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 aside svg{width:16px;height:16px;flex:none;stroke:currentColor;fill:none;stroke-width:1.7}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+.m{border:1px solid #e6eaf0;border-radius:9px;padding:10px 12px;background:#fbfcfe}
+.m .l{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#6b7a90}
+.m .v{font-size:19px;font-weight:700;margin:3px 0 2px}
+.m .n{font-size:11px;color:#8494a8;line-height:1.3}
+.na{font-size:12px;font-weight:400;color:#9aa7b8}
+.dates{float:right;font-size:12px;font-weight:400;color:#6b7a90;display:flex;gap:6px;align-items:center}
+.dates input{font:inherit;padding:3px 6px;border:1px solid #d7dee8;border-radius:6px}
+.dates button{font:inherit;padding:3px 9px;border:1px solid #d7dee8;background:#fff;border-radius:6px;cursor:pointer}
 .user button{background:#1f6feb;color:#fff;border:0;border-radius:7px;padding:7px 14px;font:inherit;font-weight:600;cursor:pointer}.user button:disabled{opacity:.6;cursor:default}
 .user{margin-top:auto;padding:12px 10px;border-top:1px solid #26344f;font-size:12px;color:#8ea0c0}.user b{display:block;color:#fff;font-weight:500}
 main{flex:1;min-width:0;height:100%;overflow:auto;padding:22px 28px 48px}
@@ -89,7 +98,7 @@ th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
   <section class="view on" id="v-overview">
     <div class="grid tiles" id="tiles"></div>
     <div class="grid two" style="margin-bottom:16px">
-      <div class="card"><h3>NAV history <span class="seg" id="range"><button aria-pressed="false" data-r="90">3M</button><button aria-pressed="false" data-r="ytd">YTD</button><button aria-pressed="false" data-r="365">1Y</button><button aria-pressed="true" data-r="0">MAX</button></span></h3><div id="navchart"></div></div>
+      <div class="card"><h3>NAV history <span class="seg" id="range"><button data-r="30">1M</button><button data-r="90">3M</button><button data-r="182">6M</button><button data-r="ytd">YTD</button><button data-r="365">1Y</button><button data-r="1095">3Y</button><button data-r="1825">5Y</button><button aria-pressed="true" data-r="0">MAX</button></span><span class="dates">from <input type="date" id="from"> to <input type="date" id="to"><button id="clearDates" type="button">Clear</button></span></h3><div id="navchart"></div><div class="stamp" id="rangestamp"></div></div><div class="card" style="margin-bottom:16px"><h3>Risk and return <span class="stamp" id="rfstamp"></span></h3><div id="metrics" class="mgrid"></div><div class="stamp" style="margin-top:10px">Worked out from the net asset value series over the period selected above. Beta, alpha and the capture ratios are measured against <b id="benchname">the benchmark</b>. A figure is left blank when there is not enough history for it to mean anything.</div></div>
       <div class="card"><h3>Market value by asset class</h3><div class="donut"><svg id="donut" width="150" height="150" viewBox="0 0 150 150"></svg><div class="legend" id="legend"></div></div></div>
     </div>
     <div class="card" style="margin-bottom:16px"><h3>How the net asset value is built up</h3>
@@ -112,13 +121,14 @@ th.s{cursor:pointer}.neg{color:var(--bad)}.pos{color:#1f7a41}
 </main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="/config.js"></script>
+<script src="/metrics.js"></script>
 <script>
 const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const M=v=>v==null?'-':Math.abs(v)>=1e6?(v/1e6).toFixed(2)+'M':Math.abs(v)>=1e3?(v/1e3).toFixed(1)+'K':Number(v).toFixed(0);
 const F=v=>v==null?'-':Number(v).toLocaleString('en-US',{maximumFractionDigits:2});
 const P=v=>v==null?'-':v.toFixed(2)+'%';
 const COL=['#1f3a6e','#9fb4d6','#e0643a','#4fa84a','#c9a227','#7a5aa6','#2a9d8f','#999'];
-let sb,D=null,fund='all',range=0,sort={k:'market_value',d:-1};
+let sb,D=null,fund='all',range=0,from='',to='',sort={k:'market_value',d:-1};
 const sess=()=>sb.auth.getSession().then(r=>r.data.session);
 async function load(){const s=await sess();if(!s)return;const r=await fetch('/api/data',{headers:{Authorization:'Bearer '+s.access_token}});
  if(r.status===401){let m='Sign in required';try{m=(await r.clone().json()).error||m}catch(e){}$('#err').textContent=m;await sb.auth.signOut();return show(false)}
@@ -126,7 +136,44 @@ async function load(){const s=await sess();if(!s)return;const r=await fetch('/ap
 function show(on){$('#login').style.display=on?'none':'grid'}
 function sel(){const f=D.funds;$('#fund').innerHTML='<option value="all">All funds</option>'+f.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('');$('#fund').value=fund}
 function cur(){const pos=D.positions.filter(p=>fund==='all'||p.fund_id===fund);const nav=D.nav.filter(n=>fund==='all'||n.fund_id===fund);return{pos,nav}}
+function window_(ser){let s=ser;
+ if(from)s=s.filter(x=>x[0]>=from); if(to)s=s.filter(x=>x[0]<=to);
+ if(!from&&!to&&range){const c=new Date();if(range==='ytd')c.setMonth(0,1);else c.setDate(c.getDate()-range);const cs=c.toISOString().slice(0,10);s=s.filter(x=>x[0]>=cs)}
+ return s}
 function navSeries(nav){const m={};nav.forEach(n=>m[n.date]=(m[n.date]||0)+Number(n.nav||0));return Object.entries(m).sort()}
+const pct=v=>v==null?'<span class="na">not enough history</span>':(v*100).toFixed(2)+'%';
+const rat=v=>v==null?'<span class="na">not enough history</span>':v.toFixed(2);
+function metrics(nav){
+ const ser=window_(navSeries(nav));
+ const bench=window_((D.bench||[]).map(b=>[b.date,Number(b.close)]));
+ const rf=(D.settings&&D.settings.risk_free!=null)?Number(D.settings.risk_free):0.04;
+ const m=Metrics.all(ser,bench,rf);
+ const bn=(D.settings&&D.settings.benchmark_name)||'the benchmark';
+ const be=$('#benchname');if(be)be.textContent=bn;
+ const rs=$('#rfstamp');if(rs)rs.textContent=`risk free ${(rf*100).toFixed(2)}%`;
+ const st=$('#rangestamp');
+ if(st)st.textContent=m.from?`${m.observations} valuation points, ${m.from} to ${m.to}`:'No net asset value history in this window yet.';
+ const cell=(l,v,n)=>`<div class="m"><div class="l">${l}</div><div class="v num">${v}</div><div class="n">${n||''}</div></div>`;
+ $('#metrics').innerHTML=[
+  cell('Total return',pct(m.totalReturn),'over the window'),
+  cell('Annualised',pct(m.cagr),m.years&&m.years<1?'window under a year, shown unannualised':'compound'),
+  cell('Volatility',pct(m.volatility),'annualised'),
+  cell('Sharpe',rat(m.sharpe),'return over risk free, per unit of volatility'),
+  cell('Sortino',rat(m.sortino),'downside risk only'),
+  cell('Max drawdown',pct(m.maxDrawdown),m.drawdownFrom?`${m.drawdownFrom} to ${m.drawdownTo}`:''),
+  cell('Calmar',rat(m.calmar),'return over worst drawdown'),
+  cell('Beta',rat(m.beta),'vs '+bn),
+  cell('Alpha',pct(m.alpha),'annualised, vs '+bn),
+  cell('Correlation',rat(m.correlation),m.r2==null?'':'R2 '+m.r2.toFixed(2)),
+  cell('Tracking error',pct(m.trackingError),'annualised'),
+  cell('Information ratio',rat(m.informationRatio),'excess return per unit of tracking error'),
+  cell('Up capture',rat(m.upCapture),'in rising markets'),
+  cell('Down capture',rat(m.downCapture),'in falling markets'),
+  cell('Best period',pct(m.best),'single observation'),
+  cell('Worst period',pct(m.worst),'single observation'),
+  cell('Positive periods',pct(m.positiveShare),'hit rate'),
+  cell('Value at risk',pct(m.var95),'95%, one period'),
+ ].join('');}
 function buildup(pos,total){const m={};pos.forEach(p=>{const k=p.source||'unknown';m[k]=(m[k]||0)+Number(p.market_value||0)});
  const g=Object.entries(m).sort((a,b)=>b[1]-a[1]);const el=$('#buildup');if(!el)return;
  el.innerHTML=g.length?g.map(([n,v])=>`<tr><td>${esc(n==='ibkr'?'IBKR (live)':n)}</td><td class="stamp">${n==='ibkr'?'Flex query':'from statements'}</td><td class="num">${M(v)}</td><td class="num">${total?P(v/total*100):''}</td></tr>`).join('')+`<tr style="font-weight:700;border-top:2px solid #cfd8e6"><td>Total</td><td></td><td class="num">${M(total)}</td><td class="num">100.0%</td></tr>`:'<tr><td colspan="4" class="stamp">Nothing added up yet. Connect IBKR and let the first statements arrive.</td></tr>';}
@@ -140,8 +187,8 @@ function draw(){sel();const{pos,nav}=cur();const total=pos.reduce((a,p)=>a+Numbe
  const srcN=new Set(pos.map(p=>p.source||'?')).size;
  const diff=last&&total?(total-last[1]):null;
  $('#tiles').innerHTML=t('Net asset value',total?M(total):'-',total?`added up from ${pos.length} lines across ${srcN} source${srcN===1?'':'s'}`:'nothing loaded yet')+t('Cash',M(cash),total?P(cash/total*100)+' of book':'')+t('Day change',dd==null?'-':P(dd),'vs prior NAV date')+t('Custodian NAV',last?M(last[1]):'-',diff==null?'reported figure':`our build-up is ${diff>=0?'+':''}${M(diff)} vs this`,diff!=null&&last[1]&&Math.abs(diff/last[1])>0.005?'bad':'',dd==null?'':dd<0?'neg':'pos');
- navChart(ser);donut(pos,total);topHold(pos,total);buildup(pos,total);holdings(pos,total);docs();srcStatus()}
-function navChart(ser){let s=ser;if(range){const c=new Date();if(range==='ytd')c.setMonth(0,1);else c.setDate(c.getDate()-range);const cs=c.toISOString().slice(0,10);s=ser.filter(x=>x[0]>=cs)}
+ navChart(ser);metrics(nav);donut(pos,total);topHold(pos,total);buildup(pos,total);holdings(pos,total);docs();srcStatus()}
+function navChart(ser){const s=window_(ser);
  if(s.length<2)return $('#navchart').innerHTML='<div class="empty"><div><b>No NAV history yet</b>This fills from the IBKR Flex NAV section as soon as the query is connected.</div></div>';
  const W=640,H=220,pl=46,pb=22,v=s.map(x=>x[1]),mn=Math.min(...v),mx=Math.max(...v),pad=(mx-mn||1)*.1,lo=mn-pad,hi=mx+pad;
  const X=i=>pl+i*(W-pl-8)/(s.length-1),Y=y=>8+(hi-y)*(H-8-pb)/(hi-lo);
@@ -174,7 +221,10 @@ function srcStatus(){const L=D.logs,last=s=>L.find(l=>l.source.startsWith(s));co
  $('#logs').innerHTML=L.map(l=>`<tr><td class="stamp">${new Date(l.started_at).toLocaleString()}</td><td>${esc(l.source)}</td><td>${esc(l.status)}</td><td>${esc(l.message)}</td></tr>`).join('')||'<tr><td colspan="4" class="stamp">No syncs yet</td></tr>'}
 document.querySelectorAll('aside button[data-go]').forEach(b=>b.onclick=()=>{document.querySelectorAll('aside button').forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','true');document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('#v-'+b.dataset.go).classList.add('on')});
 $('#fund').onchange=e=>{fund=e.target.value;draw()};$('#q').oninput=()=>draw();$('#refresh').onclick=load;
-document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#range button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');range=b.dataset.r==='ytd'?'ytd':Number(b.dataset.r);draw()});
+document.querySelectorAll('#range button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#range button').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true');range=b.dataset.r==='ytd'?'ytd':Number(b.dataset.r);from='';to='';$('#from').value='';$('#to').value='';draw()});
+const useDates=()=>{from=$('#from').value;to=$('#to').value;if(from||to)document.querySelectorAll('#range button').forEach(x=>x.setAttribute('aria-pressed','false'));draw()};
+$('#from').onchange=useDates;$('#to').onchange=useDates;
+$('#clearDates').onclick=()=>{from='';to='';$('#from').value='';$('#to').value='';document.querySelectorAll('#range button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.r==='0'?'true':'false'));range=0;draw()};
 document.querySelectorAll('th.s').forEach(h=>h.onclick=()=>{sort={k:h.dataset.k,d:sort.k===h.dataset.k?-sort.d:-1};draw()});
 (async()=>{if(!window.CANOPY_CFG||!CANOPY_CFG.url){show(false);$('#err').textContent='Supabase is not configured yet.';return}
  sb=supabase.createClient(CANOPY_CFG.url,CANOPY_CFG.anon);$('#lf').onsubmit=async e=>{e.preventDefault();$('#err').textContent='';const{error}=await sb.auth.signInWithPassword({email:$('#em').value,password:$('#pw').value});if(error)$('#err').textContent=error.message;else{show(true);const s=await sess();$('#who').textContent=s.user.email;load()}};

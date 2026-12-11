@@ -18,6 +18,10 @@
     {
       "path": "/api/parse-docs",
       "schedule": "*/15 * * * *"
+    },
+    {
+      "path": "/api/sync-benchmark",
+      "schedule": "0 */6 * * *"
     }
   ]
 }

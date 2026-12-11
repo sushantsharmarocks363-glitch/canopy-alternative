@@ -33,3 +33,9 @@ create table if not exists app_secrets (key text primary key, value text not nul
 alter table app_secrets enable row level security;
 create table if not exists fx_rates (base text, quote text, date date, rate numeric not null, fixing_date date, primary key (base, quote, date));
 alter table fx_rates enable row level security;
+create table if not exists benchmark_history (symbol text, date date, close numeric not null, primary key (symbol, date));
+alter table benchmark_history enable row level security;
+create table if not exists app_settings (key text primary key, value text);
+alter table app_settings enable row level security;
+insert into app_settings (key, value) values ('benchmark_symbol','^spx'), ('benchmark_name','S&P 500'), ('risk_free','0.04')
+  on conflict (key) do nothing;
