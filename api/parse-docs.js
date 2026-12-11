@@ -39,8 +39,10 @@ export default async function handler(req, res) {
             await upsert('nav_history', rows, 'fund_id,date');
             extracted = { nav_rows: rows.length, first: rows[0]?.date, last: rows[rows.length - 1]?.date };
           } else { status = 'review'; error = 'No date and NAV columns found in the workbook'; }
+        } else if (/factsheet|fact sheet|commentary|presentation|newsletter|prospectus|kiid|pds\b/.test(name)) {
+          status = 'review'; error = 'Marketing or fund literature, not a holding statement';
         } else if (/\.pdf$/.test(name)) {
-          const { text, pages } = await pdfText(buf);
+          const { text, pages } = await pdfText(buf, d.name);
           if (text.replace(/\s/g, '').length < 40) { status = 'review'; error = 'Scanned or image-only PDF, no text to read'; }
           else {
             extracted = readStatement(text, d.counterparty);

@@ -75,8 +75,10 @@ export function readStatement(text, counterparty) {
   return out;
 }
 
-export async function pdfText(buf) {
-  const doc = await getDocumentProxy(new Uint8Array(buf));
+export const pwFromName = name => (String(name || '').match(/_pw[_-]([A-Za-z0-9]+)/) || [])[1] || null;
+export async function pdfText(buf, name) {
+  const pw = pwFromName(name);
+  const doc = await getDocumentProxy(new Uint8Array(buf), pw ? { password: pw } : undefined);
   const { text, totalPages } = await extractText(doc, { mergePages: true });
   return { text: String(text), pages: totalPages };
 }
